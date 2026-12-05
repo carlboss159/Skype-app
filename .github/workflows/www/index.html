@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SkyLink — Appels, Vidéo &amp; Messagerie</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    :root {
+      --skype-blue: #00AFF0;
+      --skype-blue-dark: #0078D4;
+      --skype-grad: linear-gradient(135deg, #00AFF0 0%, #0078D4 100%);
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .skype-gradient { background: var(--skype-grad); }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 175, 240, 0.65); }
+      70% { transform: scale(1); box-shadow: 0 0 0 18px rgba(0, 175, 240, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 175, 240, 0); }
+    }
+    .pulse-ring { animation: pulse-ring 1.8s infinite; }
+    .mirror-video { transform: scaleX(-1); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen w-screen flex flex-col select-none">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- Hidden Audio Element for 2-way WebRTC Mic Audio -->
+  <audio id="remote-audio" autoplay playsinline></audio>
+
+  <!-- App Shell -->
+  <div id="app-shell" class="flex-1 flex overflow-hidden relative">
+
+    <!-- LEFT SIDEBAR: Contacts & Conversations -->
+    <aside id="sidebar" class="w-full md:w-80 lg:w-96 bg-slate-900 border-r border-slate-800 flex flex-col h-full shrink-0 z-20 transition-transform duration-200">
+      <!-- Top User Profile Bar -->
+      <div class="p-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="relative shrink-0">
+            <div id="my-avatar" class="w-10 h-10 rounded-full skype-gradient flex items-center justify-center font-bold text-white shadow-md">M</div>
+            <span id="my-status-dot" class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-slate-900"></span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span id="my-name-label" class="font-semibold text-sm truncate">Moi (Utilisateur)</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-medium" id="platform-badge">Web</span>
+            </div>
+            <select id="my-status-select" class="bg-transparent text-xs text-slate-400 focus:outline-none cursor-pointer">
+              <option value="online" class="bg-slate-900">● En ligne</option>
+              <option value="away" class="bg-slate-900">◐ Absent</option>
+              <option value="dnd" class="bg-slate-900">⛔ Ne pas déranger</option>
+              <option value="invisible" class="bg-slate-900">○ Invisible</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btn-new-group" title="Nouvelle conversation / Contact" class="p-2 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-settings" title="Paramètres &amp; Connexion P2P" class="p-2 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Search + Quick Actions -->
+      <div class="p-3 space-y-2.5 border-b border-slate-800/80">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="search-input" type="text" placeholder="Rechercher contacts, messages..." class="w-full bg-slate-800/90 text-sm text-slate-100 placeholder-slate-400 rounded-full pl-9 pr-4 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 text-xs">
+          <button id="tab-chats" class="tab-btn py-1.5 rounded-lg font-medium bg-sky-500/20 text-sky-300 flex items-center justify-center gap-1.5">
+            <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Chats
+          </button>
+          <button id="tab-calls" class="tab-btn py-1.5 rounded-lg font-medium text-slate-400 hover:bg-slate-800 flex items-center justify-center gap-1.5">
+            <i data-lucide="phone" class="w-3.5 h-3.5"></i> Appels
+          </button>
+          <button id="tab-contacts" class="tab-btn py-1.5 rounded-lg font-medium text-slate-400 hover:bg-slate-800 flex items-center justify-center gap-1.5">
+            <i data-lucide="users" class="w-3.5 h-3.5"></i> Contacts
+          </button>
+        </div>
+      </div>
+
+      <!-- List Container -->
+      <div id="sidebar-list" class="flex-1 overflow-y-auto scrollbar-thin p-2 space-y-1"></div>
+
+      <!-- Bottom Quick Call / Room Bar -->
+      <div class="p-3 border-t border-slate-800 bg-slate-900/95 flex items-center justify-between gap-2">
+        <button id="btn-meet-now" class="flex-1 py-2 px-3 rounded-full skype-gradient text-white text-xs font-semibold flex items-center justify-center gap-2 shadow hover:opacity-95 transition">
+          <i data-lucide="video" class="w-4 h-4"></i> Réunion instantanée
+        </button>
+        <button id="btn-p2p-link" title="Connecter deux appareils (WebRTC)" class="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-400 transition">
+          <i data-lucide="link" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN CHAT & CALL AREA -->
+    <main id="main-area" class="flex-1 flex flex-col h-full bg-slate-950 relative min-w-0">
+
+      <!-- Chat Header -->
+      <header id="chat-header" class="h-16 px-4 border-b border-slate-800 bg-slate-900/70 backdrop-blur flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="btn-back-mobile" class="md:hidden p-2 -ml-2 rounded-lg hover:bg-slate-800 text-slate-300">
+            <i data-lucide="chevron-left" class="w-5 h-5"></i>
+          </button>
+          <div class="relative shrink-0">
+            <div id="active-avatar" class="w-10 h-10 rounded-full bg-sky-600 flex items-center justify-center font-bold text-white">S</div>
+            <span id="active-status-dot" class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-slate-900"></span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 id="active-name" class="font-semibold text-sm sm:text-base truncate">Sophie Laurent</h2>
+              <span id="active-test-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-medium">Test</span>
+            </div>
+            <p id="active-subtitle" class="text-xs text-slate-400 truncate">En ligne • Prête pour appel audio/vidéo</p>
+          </div>
+        </div>
+
+        <!-- Call Action Buttons -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="btn-search-chat" title="Rechercher dans la conversation" class="p-2.5 rounded-full hover:bg-slate-800 text-slate-300 hover:text-white transition hidden sm:flex">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-audio-call" title="Appel audio" class="px-3 py-2 rounded-full bg-slate-800 hover:bg-sky-600 text-white text-xs font-medium flex items-center gap-1.5 transition">
+            <i data-lucide="phone" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Audio</span>
+          </button>
+          <button id="btn-video-call" title="Appel vidéo" class="px-3 py-2 rounded-full skype-gradient hover:opacity-90 text-white text-xs font-medium flex items-center gap-1.5 shadow transition">
+            <i data-lucide="video" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Vidéo</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Active Call Banner (shown if call minimized) -->
+      <div id="minimized-call-bar" class="hidden bg-emerald-600/95 text-white px-4 py-2 flex items-center justify-between text-xs font-medium cursor-pointer">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+          <span id="minimized-call-text">Appel en cours — 00:00</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-restore-call" class="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30">Revenir à l'appel</button>
+          <button id="btn-end-minimized" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500">Raccrocher</button>
+        </div>
+      </div>
+
+      <!-- Messages Feed -->
+      <div id="messages-container" class="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 bg-gradient-to-b from-slate-950 to-slate-900/60"></div>
+
+      <!-- Typing Indicator -->
+      <div id="typing-indicator" class="hidden px-4 py-1 text-xs text-sky-400 italic">En train d'écrire...</div>
+
+      <!-- Attachment Preview Bar -->
+      <div id="attachment-bar" class="hidden px-4 py-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2 text-sky-300 truncate">
+          <i data-lucide="paperclip" class="w-4 h-4 shrink-0"></i>
+          <span id="attachment-name" class="truncate">fichier.png</span>
+        </div>
+        <button id="btn-clear-attachment" class="text-slate-400 hover:text-rose-400 p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Message Composer -->
+      <footer class="p-3 bg-slate-900 border-t border-slate-800 shrink-0">
+        <div class="flex items-end gap-2 max-w-5xl mx-auto">
+          <div class="flex items-center gap-1">
+            <button id="btn-emoji" title="Émojis" class="p-2.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-sky-400 transition">
+              <i data-lucide="smile" class="w-5 h-5"></i>
+            </button>
+            <label title="Joindre un fichier ou image" class="p-2.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-sky-400 transition cursor-pointer">
+              <i data-lucide="paperclip" class="w-5 h-5"></i>
+              <input id="file-input" type="file" class="hidden" />
+            </label>
+          </div>
+          <div class="flex-1 relative">
+            <textarea id="message-input" rows="1" placeholder="Écrire un message..." class="w-full bg-slate-800 text-sm text-slate-100 placeholder-slate-400 rounded-2xl px-4 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-sky-500 max-h-32"></textarea>
+            <!-- Emoji Popover -->
+            <div id="emoji-popover" class="hidden absolute bottom-14 left-0 bg-slate-800 border border-slate-700 rounded-xl p-2 shadow-xl grid grid-cols-6 gap-1 z-30">
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">😀</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">😂</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">😍</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">👍</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">🎉</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">🔥</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">👋</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">🙏</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">❤️</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">📞</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">💻</button>
+              <button class="emoji-item p-1.5 hover:bg-slate-700 rounded text-lg">✅</button>
+            </div>
+          </div>
+          <button id="btn-send" title="Envoyer" class="p-2.5 rounded-full skype-gradient text-white shadow hover:opacity-90 transition shrink-0">
+            <i data-lucide="send" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- FULLSCREEN / OVERLAY IN-CALL VIEW -->
+    <section id="call-overlay" class="hidden fixed inset-0 z-40 bg-slate-950 flex flex-col">
+      <!-- Call Top Bar -->
+      <div class="h-14 px-4 bg-slate-900/80 backdrop-blur border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <div class="min-w-0">
+            <h3 id="call-title" class="font-semibold text-sm truncate">Appel avec Sophie Laurent</h3>
+            <p id="call-timer" class="text-xs text-slate-400">Connexion... 00:00</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="mic-device-select" title="Choisir le microphone" class="hidden sm:block bg-slate-800 text-xs text-slate-200 border border-slate-700 rounded-full px-2.5 py-1 max-w-[180px] truncate focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="">Micro par défaut</option>
+          </select>
+          <span id="p2p-audio-badge" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-medium">
+            En attente du micro distant...
+          </span>
+          <span id="share-mode-badge" class="hidden text-xs px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-medium">
+            Partage d'écran actif
+          </span>
+          <button id="btn-minimize-call" title="Réduire l'appel" class="p-2 rounded-lg hover:bg-slate-800 text-slate-300">
+            <i data-lucide="minimize-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Call Main Content + Slide-over Conversation Drawer -->
+      <div class="flex-1 flex overflow-hidden relative">
+        <!-- Video / Screen Stage -->
+        <div id="video-stage" class="flex-1 p-3 sm:p-4 flex flex-col gap-3 overflow-hidden relative">
+          <!-- Screen Share Banner Stage (shown when sharing screen) -->
+          <div id="screen-share-stage" class="hidden flex-1 bg-slate-900 rounded-2xl border border-sky-500/40 overflow-hidden relative flex items-center justify-center">
+            <video id="screen-video" autoplay playsinline muted class="w-full h-full object-contain bg-black"></video>
+            <canvas id="screen-sim-canvas" class="hidden w-full h-full object-contain"></canvas>
+            <div class="absolute top-3 left-3 px-3 py-1 rounded-full bg-slate-950/80 text-xs text-sky-300 flex items-center gap-2 border border-sky-500/30">
+              <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
+              <span id="screen-share-label">Partage d'écran seulement</span>
+              <span id="screen-audio-meter" class="hidden inline-flex items-center gap-1 text-emerald-400">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> Audio actif
+              </span>
+            </div>
+          </div>
+
+          <!-- Participants Grid -->
+          <div id="participants-grid" class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 min-h-0">
+            <!-- Remote Participant Card -->
+            <div class="relative bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden flex items-center justify-center">
+              <video id="remote-video" autoplay playsinline class="hidden w-full h-full object-cover"></video>
+              <canvas id="remote-sim-canvas" class="w-full h-full object-cover hidden"></canvas>
+              <div id="remote-avatar-card" class="flex flex-col items-center gap-3 p-6">
+                <div id="remote-call-avatar" class="w-24 h-24 rounded-full skype-gradient flex items-center justify-center text-3xl font-bold text-white pulse-ring">S</div>
+                <span id="remote-call-name" class="text-base font-semibold">Sophie Laurent</span>
+                <span id="remote-call-status" class="text-xs text-slate-400">Audio bidirectionnel prêt</span>
+                <!-- Remote Mic Level Bar -->
+                <div class="w-40 h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div id="remote-mic-meter" class="h-full bg-emerald-400 transition-all duration-75" style="width: 0%"></div>
+                </div>
+              </div>
+              <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/75 text-xs text-white flex items-center gap-1.5">
+                <span id="remote-mic-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span id="remote-label-name">Sophie Laurent</span>
+              </div>
+            </div>
+
+            <!-- Local Participant Card -->
+            <div class="relative bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden flex items-center justify-center">
+              <video id="local-video" autoplay playsinline muted class="hidden w-full h-full object-cover mirror-video"></video>
+              <canvas id="local-sim-canvas" class="hidden w-full h-full object-cover"></canvas>
+              <div id="local-avatar-card" class="flex flex-col items-center gap-3 p-6">
+                <div id="local-call-avatar" class="w-20 h-20 rounded-full bg-slate-700 flex items-center justify-center text-2xl font-bold text-white">M</div>
+                <span class="text-sm font-medium">Moi (Caméra coupée)</span>
+                <!-- Local Mic Level Bar -->
+                <div class="w-36 h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div id="local-mic-meter" class="h-full bg-sky-400 transition-all duration-75" style="width: 0%"></div>
+                </div>
+              </div>
+              <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/75 text-xs text-white flex items-center gap-1.5">
+                <span id="local-mic-badge" class="text-emerald-400">● Micro actif</span>
+                <span>• Moi</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- IN-CALL CONVERSATION DRAWER ("le bouton de la conversation") -->
+        <aside id="incall-chat-drawer" class="hidden w-full sm:w-80 lg:w-96 bg-slate-900 border-l border-slate-800 flex flex-col h-full shrink-0 absolute sm:relative inset-0 z-10">
+          <div class="h-12 px-4 border-b border-slate-800 flex items-center justify-between">
+            <span class="font-semibold text-sm flex items-center gap-2">
+              <i data-lucide="message-square" class="w-4 h-4 text-sky-400"></i> Conversation de l'appel
+            </span>
+            <button id="btn-close-incall-chat" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div id="incall-messages" class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-2.5"></div>
+          <div class="p-2.5 border-t border-slate-800 flex items-center gap-2">
+            <input id="incall-msg-input" type="text" placeholder="Écrire dans l'appel..." class="flex-1 bg-slate-800 text-sm rounded-full px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button id="btn-incall-send" class="p-2 rounded-full skype-gradient text-white">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Call Controls Dock -->
+      <div class="p-3 sm:p-4 bg-slate-900/95 border-t border-slate-800 flex flex-wrap items-center justify-center gap-2 sm:gap-3 shrink-0">
+        <button id="btn-toggle-mic" title="Couper / Activer le micro" class="call-ctrl flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition min-w-[64px]">
+          <i id="icon-mic" data-lucide="mic" class="w-5 h-5"></i>
+          <span class="text-[11px]">Micro</span>
+        </button>
+
+        <button id="btn-toggle-cam" title="Activer / Couper la caméra" class="call-ctrl flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition min-w-[64px]">
+          <i id="icon-cam" data-lucide="video-off" class="w-5 h-5"></i>
+          <span class="text-[11px]">Caméra</span>
+        </button>
+
+        <!-- Screen Share Menu Trigger -->
+        <div class="relative">
+          <button id="btn-screen-menu" title="Options de partage d'écran" class="call-ctrl flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition min-w-[82px]">
+            <i data-lucide="monitor-up" class="w-5 h-5"></i>
+            <span class="text-[11px]">Partager</span>
+          </button>
+
+          <!-- Screen Share Popover: Screen Only vs Screen + Audio -->
+          <div id="screen-share-popover" class="hidden absolute bottom-16 left-1/2 -translate-x-1/2 w-64 bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl p-2 space-y-1 z-30">
+            <div class="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Options de partage</div>
+            <button id="btn-share-screen-only" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-700 flex items-center gap-3 transition">
+              <div class="p-2 rounded-lg bg-sky-500/20 text-sky-400"><i data-lucide="monitor" class="w-4 h-4"></i></div>
+              <div>
+                <div class="text-xs font-semibold text-white">Partage d'écran seulement</div>
+                <div class="text-[11px] text-slate-400">Vidéo de l'écran sans son système</div>
+              </div>
+            </button>
+            <button id="btn-share-screen-audio" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-700 flex items-center gap-3 transition">
+              <div class="p-2 rounded-lg bg-emerald-500/20 text-emerald-400"><i data-lucide="volume-2" class="w-4 h-4"></i></div>
+              <div>
+                <div class="text-xs font-semibold text-white">Partage d'écran et l'audio</div>
+                <div class="text-[11px] text-slate-400">Écran + son de l'ordinateur/app</div>
+              </div>
+            </button>
+            <button id="btn-stop-screen" class="hidden w-full text-left px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 flex items-center gap-2 text-xs font-semibold">
+              <i data-lucide="monitor-off" class="w-4 h-4"></i> Arrêter le partage d'écran
+            </button>
+          </div>
+        </div>
+
+        <!-- Conversation Button ("le bouton de la conversation") -->
+        <button id="btn-incall-chat" title="Ouvrir la conversation" class="call-ctrl relative flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition min-w-[78px]">
+          <i data-lucide="message-square" class="w-5 h-5"></i>
+          <span class="text-[11px]">Conversation</span>
+          <span id="incall-unread-badge" class="hidden absolute top-1.5 right-2 w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+        </button>
+
+        <!-- Mic Loopback Test Button (lets you test hearing your own mic or 2-way voice) -->
+        <button id="btn-mic-echo" title="Tester le retour de votre micro" class="call-ctrl flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition min-w-[78px]">
+          <i data-lucide="headphones" class="w-5 h-5"></i>
+          <span class="text-[11px]">Écho micro</span>
+        </button>
+
+        <button id="btn-test-reply" title="Faire parler le contact test" class="call-ctrl hidden flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white transition min-w-[84px]">
+          <i data-lucide="message-circle" class="w-5 h-5"></i>
+          <span class="text-[11px]">Faire parler</span>
+        </button>
+
+        <button id="btn-end-call" title="Raccrocher" class="flex flex-col items-center gap-1 px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition min-w-[76px] shadow-lg">
+          <i data-lucide="phone-off" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold">Raccrocher</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- MODAL: Incoming Call (so the other person can answer with their mic!) -->
+    <div id="modal-incoming-call" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-sky-500/40 rounded-3xl w-full max-w-sm p-6 text-center space-y-5 shadow-2xl">
+        <div class="mx-auto w-20 h-20 rounded-full skype-gradient flex items-center justify-center text-3xl font-bold text-white pulse-ring" id="incoming-avatar">A</div>
+        <div>
+          <p class="text-xs uppercase tracking-wider text-sky-400 font-semibold">Appel entrant</p>
+          <h3 id="incoming-caller-name" class="text-xl font-bold mt-1">Contact</h3>
+          <p id="incoming-call-type" class="text-xs text-slate-400 mt-0.5">Appel audio / vidéo avec micro</p>
+        </div>
+        <div class="flex items-center justify-center gap-4 pt-2">
+          <button id="btn-reject-incoming" class="px-5 py-3 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold flex items-center gap-2 shadow-lg">
+            <i data-lucide="phone-off" class="w-4 h-4"></i> Refuser
+          </button>
+          <button id="btn-accept-incoming" class="px-5 py-3 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center gap-2 shadow-lg">
+            <i data-lucide="phone" class="w-4 h-4"></i> Décrocher
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: Add Contact / Group -->
+    <div id="modal-new-contact" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold text-base">Nouveau contact / Groupe</h3>
+          <button class="modal-close p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Nom du contact ou du groupe</label>
+            <input id="new-contact-name" type="text" placeholder="Ex: Alex Martin" class="w-full bg-slate-800 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Identifiant SkyLink / Email</label>
+            <input id="new-contact-handle" type="text" placeholder="live:alex.martin" class="w-full bg-slate-800 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input id="new-contact-is-test" type="checkbox" class="rounded bg-slate-800 border-slate-700 text-sky-500" />
+            Placer dans le dossier Test
+          </label>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button class="modal-close px-4 py-2 rounded-xl bg-slate-800 text-sm hover:bg-slate-700">Annuler</button>
+          <button id="btn-save-contact" class="px-4 py-2 rounded-xl skype-gradient text-white text-sm font-semibold">Ajouter</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: Settings & P2P / Signaling -->
+    <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold text-base">Paramètres &amp; Connexion Multi-Appareils</h3>
+          <button class="modal-close p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Votre nom affiché</label>
+            <input id="setting-username" type="text" value="Moi (Utilisateur)" class="w-full bg-slate-800 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div class="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
+            <div class="font-medium text-xs text-sky-300 flex items-center gap-1.5">
+              <i data-lucide="radio" class="w-4 h-4"></i> Serveur de signalisation (PC Electron &amp; Android)
+            </div>
+            <p class="text-xs text-slate-400">
+              Pour parler avec le micro entre PC et Android à distance, connectez les deux appareils au serveur <code class="text-sky-300">wss://...</code>. Sur le même appareil (2 onglets), la connexion audio bidirectionnelle fonctionne automatiquement via BroadcastChannel !
+            </p>
+            <div class="flex gap-2">
+              <input id="setting-ws-url" type="text" placeholder="wss://votre-serveur.exemple.com" class="flex-1 bg-slate-900 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              <button id="btn-connect-ws" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold">Connecter</button>
+            </div>
+            <div id="ws-status-text" class="text-[11px] text-slate-400">Mode actif : WebRTC local (2 onglets) + Démo</div>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-save-settings" class="px-4 py-2 rounded-xl skype-gradient text-white text-sm font-semibold">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: Manual WebRTC P2P Link -->
+    <div id="modal-p2p" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold text-base">Connexion directe WebRTC (PC ↔ Android)</h3>
+          <button class="modal-close p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-xs text-slate-400">
+          Démarrez l'appel avec votre micro, créez une offre sur l'appareil A, collez-la sur l'appareil B pour générer une réponse, puis collez la réponse sur l'appareil A pour vous parler en direct avec le micro.
+        </p>
+        <div class="space-y-2">
+          <div class="flex gap-2">
+            <button id="btn-p2p-offer" class="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold">1. Créer une Offre</button>
+            <button id="btn-p2p-answer" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">2. Accepter Offre (Réponse)</button>
+          </div>
+          <textarea id="p2p-sdp-box" rows="5" placeholder="Collez ici l'Offre ou la Réponse WebRTC..." class="w-full bg-slate-800 rounded-xl p-3 text-[11px] font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+          <div class="flex gap-2">
+            <button id="btn-p2p-apply" class="flex-1 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold">3. Appliquer la Réponse</button>
+            <button id="btn-p2p-copy" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs">Copier</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // --- Platform Detection ---
+    const isElectron = Boolean(window.electronAPI);
+    const isAndroid = /Android/i.test(navigator.userAgent) || Boolean(window.Capacitor);
+    document.getElementById('platform-badge').textContent = isElectron ? 'PC Electron' : (isAndroid ? 'Android' : 'Web');
+    const peerId = 'peer_' + Math.random().toString(36).slice(2, 9);
+
+    // --- State ---
+    const state = {
+      me: { name: 'Moi (Utilisateur)', status: 'online' },
+      activeTab: 'chats',
+      activeContactId: 'c1',
+      searchQuery: '',
+      testFolderOpen: true,
+      pendingAttachment: null,
+      contacts: [
+        {
+          id: 'c1', name: 'Sophie Laurent', handle: 'live:sophie.laurent', status: 'online',
+          avatar: 'S', color: 'bg-sky-600', subtitle: 'Compte Test • Montréal', unread: 0, isTest: true,
+          messages: [
+            { id: 1, sender: 'them', text: 'Salut ! On teste le nouvel appel vidéo et le partage d\'écran ?', time: '14:12' },
+            { id: 2, sender: 'me', text: 'Oui ! Tu peux même ouvrir la conversation pendant l\'appel.', time: '14:13' }
+          ]
+        },
+        {
+          id: 'c2', name: 'Équipe Projet Mobile', handle: 'group:mobile-dev', status: 'online',
+          avatar: 'É', color: 'bg-indigo-600', subtitle: 'Compte Test • PC & Android', unread: 2, isTest: true,
+          messages: [
+            { id: 1, sender: 'them', text: 'Le build Capacitor Android est prêt pour les tests.', time: '11:40' },
+            { id: 2, sender: 'them', text: 'Partage ton écran avec l\'audio pour la démo.', time: '11:41' }
+          ]
+        },
+        {
+          id: 'c3', name: 'Marc Tremblay', handle: 'live:marc.t', status: 'away',
+          avatar: 'M', color: 'bg-emerald-600', subtitle: 'Compte Test • Québec', unread: 0, isTest: true,
+          messages: [
+            { id: 1, sender: 'them', text: 'Appelle-moi en audio dès que tu es disponible.', time: 'Hier' }
+          ]
+        },
+        {
+          id: 'c4', name: 'Camille Gagnon', handle: 'live:camille.g', status: 'dnd',
+          avatar: 'C', color: 'bg-amber-600', subtitle: 'Compte Test • Ne pas déranger', unread: 0, isTest: true,
+          messages: [
+            { id: 1, sender: 'me', text: 'Je t\'envoie les captures tout à l\'heure.', time: 'Lun' }
+          ]
+        }
+      ],
+      callHistory: [
+        { id: 'h1', contactId: 'c1', type: 'video', duration: '14:22', time: 'Aujourd\'hui, 10:30' },
+        { id: 'h2', contactId: 'c3', type: 'audio', duration: '04:08', time: 'Hier, 18:15' }
+      ],
+      call: {
+        active: false,
+        type: 'video',
+        micOn: true,
+        camOn: false,
+        echoOn: false,
+        screenMode: 'none',
+        chatOpen: false,
+        unreadInCall: 0,
+        seconds: 0,
+        timerId: null,
+        localStream: null,
+        remoteStream: null,
+        screenStream: null,
+        simAnimId: null,
+        meterAnimId: null,
+        recognition: null,
+        vadCooldown: false,
+        isSpeakingReply: false,
+        replyIndex: 0
+      },
+      pendingIncomingOffer: null,
+      ws: null,
+      pc: null
+    };
+
+    // --- Persistence ---
+    try {
+      const saved = localStorage.getItem('skylink_state_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.me) state.me = parsed.me;
+        if (typeof parsed.testFolderOpen === 'boolean') state.testFolderOpen = parsed.testFolderOpen;
+        if (Array.isArray(parsed.contacts) && parsed.contacts.length) state.contacts = parsed.contacts;
+      }
+    } catch (_) {}
+
+    function saveState() {
+      try {
+        localStorage.setItem('skylink_state_v2', JSON.stringify({
+          me: state.me,
+          testFolderOpen: state.testFolderOpen,
+          contacts: state.contacts
+        }));
+      } catch (_) {}
+    }
+
+    // --- BroadcastChannel for multi-tab live messaging & 2-way WebRTC Voice/Video ---
+    let bc = null;
+    try {
+      bc = new BroadcastChannel('skylink_channel');
+      bc.onmessage = (ev) => {
+        const d = ev.data;
+        if (!d || d.fromPeer === peerId) return;
+        handleSignalingMessage(d);
+      };
+    } catch (_) {}
+
+    function sendSignal(payload) {
+      const msg = { ...payload, fromPeer: peerId, fromName: state.me.name };
+      if (bc) {
+        try { bc.postMessage(msg); } catch (_) {}
+      }
+      if (state.ws && state.ws.readyState === 1) {
+        state.ws.send(JSON.stringify(msg));
+      }
+    }
+
+    async function handleSignalingMessage(msg) {
+      if (msg.type === 'chat') {
+        receiveIncomingMessage(msg.contactId || state.activeContactId, msg.text);
+      } else if (msg.type === 'rtc-offer') {
+        state.pendingIncomingOffer = msg;
+        document.getElementById('incoming-caller-name').textContent = msg.fromName || 'Correspondant';
+        document.getElementById('incoming-avatar').textContent = (msg.fromName || 'C')[0].toUpperCase();
+        document.getElementById('incoming-call-type').textContent = msg.callType === 'video' ? 'Appel vidéo avec micro' : 'Appel audio avec micro';
+        document.getElementById('modal-incoming-call').classList.remove('hidden');
+        getAudioCtx();
+      document.getElementById('btn-test-reply').classList.toggle('hidden', !c.isTest);
+      playCallTone();
+      } else if (msg.type === 'rtc-answer' && state.pc) {
+        try {
+          await state.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          document.getElementById('p2p-audio-badge').textContent = 'Micro distant connecté';
+          document.getElementById('p2p-audio-badge').className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
+          showToast('Correspondant connecté — vous pouvez vous parler !', 'success');
+        } catch (_) {}
+      } else if (msg.type === 'rtc-ice' && state.pc && msg.candidate) {
+        try {
+          await state.pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+        } catch (_) {}
+      } else if (msg.type === 'rtc-hangup' && state.call.active) {
+        showToast('Le correspondant a raccroché');
+        endCall(false);
+      }
+    }
+
+    // --- Toast Helper ---
+    function showToast(msg, tone = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800 border-sky-500/50 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+        warn: 'bg-amber-950/95 border-amber-500/50 text-amber-100',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-100'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium transition-all ${colors[tone] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 3400);
+    }
+
+    function statusDotClass(status) {
+      if (status === 'online') return 'bg-emerald-500';
+      if (status === 'away') return 'bg-amber-400';
+      if (status === 'dnd') return 'bg-rose-500';
+      return 'bg-slate-500';
+    }
+
+    function createContactRow(c) {
+      const lastMsg = c.messages[c.messages.length - 1];
+      const isActive = c.id === state.activeContactId;
+      const row = document.createElement('div');
+      row.className = `p-2.5 rounded-xl flex items-center gap-3 cursor-pointer transition ${isActive ? 'bg-sky-500/15 border border-sky-500/30' : 'hover:bg-slate-800/70 border border-transparent'}`;
+      row.innerHTML = `
+        <div class="relative shrink-0">
+          <div class="w-10 h-10 rounded-full ${c.color} flex items-center justify-center font-bold text-white">${c.avatar}</div>
+          <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full ${statusDotClass(c.status)} ring-2 ring-slate-900"></span>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-sm truncate">${c.name}</span>
+            <span class="text-[11px] text-slate-400 shrink-0">${lastMsg ? lastMsg.time : ''}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 mt-0.5">
+            <span class="text-xs text-slate-400 truncate">${state.activeTab === 'contacts' ? c.handle : (lastMsg ? lastMsg.text : c.subtitle)}</span>
+            ${c.unread > 0 ? `<span class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-sky-500 text-white shrink-0">${c.unread}</span>` : ''}
+          </div>
+        </div>
+      `;
+      row.addEventListener('click', () => selectContact(c.id));
+      return row;
+    }
+
+    function renderSidebar() {
+      const list = document.getElementById('sidebar-list');
+      const q = state.searchQuery.toLowerCase();
+      list.innerHTML = '';
+
+      if (state.activeTab === 'calls') {
+        state.callHistory.forEach(item => {
+          const c = state.contacts.find(x => x.id === item.contactId) || state.contacts[0];
+          const row = document.createElement('div');
+          row.className = 'p-2.5 rounded-xl hover:bg-slate-800/80 flex items-center justify-between gap-2 cursor-pointer transition';
+          row.innerHTML = `
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-full ${c.color} flex items-center justify-center font-bold text-white shrink-0">${c.avatar}</div>
+              <div class="min-w-0">
+                <div class="text-sm font-medium truncate">${c.name}</div>
+                <div class="text-xs text-slate-400 flex items-center gap-1">
+                  <span>${item.type === 'video' ? 'Appel vidéo' : 'Appel audio'}</span> • <span>${item.duration}</span>
+                </div>
+              </div>
+            </div>
+            <button class="recall-btn p-2 rounded-full bg-slate-800 hover:bg-sky-600 text-sky-400 hover:text-white transition" title="Rappeler">
+              <i data-lucide="${item.type === 'video' ? 'video' : 'phone'}" class="w-4 h-4"></i>
+            </button>
+          `;
+          row.querySelector('.recall-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectContact(c.id);
+            startCall(item.type);
+          });
+          row.addEventListener('click', () => selectContact(c.id));
+          list.appendChild(row);
+        });
+        refreshMicDevices();
+    lucide.createIcons();
+        return;
+      }
+
+      const filtered = state.contacts.filter(c =>
+        c.name.toLowerCase().includes(q) || c.handle.toLowerCase().includes(q)
+      );
+
+      const realContacts = filtered.filter(c => !c.isTest);
+      const testContacts = filtered.filter(c => c.isTest);
+
+      realContacts.forEach(c => list.appendChild(createContactRow(c)));
+
+      if (realContacts.length === 0 && !q) {
+        const emptyHint = document.createElement('div');
+        emptyHint.className = 'px-3 py-3 text-xs text-slate-500 text-center';
+        emptyHint.textContent = 'Aucun contact personnel. Cliquez sur + pour en ajouter.';
+        list.appendChild(emptyHint);
+      }
+
+      // Collapsible "Dossier Test"
+      if (testContacts.length > 0) {
+        const folderHeader = document.createElement('button');
+        folderHeader.className = 'w-full mt-2 px-3 py-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 flex items-center justify-between text-xs font-semibold text-amber-300 transition';
+        folderHeader.innerHTML = `
+          <span class="flex items-center gap-2">
+            <i data-lucide="${state.testFolderOpen ? 'folder-open' : 'folder'}" class="w-4 h-4"></i>
+            Dossier Test
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-[10px]">${testContacts.length}</span>
+            <i data-lucide="${state.testFolderOpen ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5"></i>
+          </span>
+        `;
+        folderHeader.addEventListener('click', () => {
+          state.testFolderOpen = !state.testFolderOpen;
+          saveState();
+          renderSidebar();
+        });
+        list.appendChild(folderHeader);
+
+        if (state.testFolderOpen) {
+          const testContainer = document.createElement('div');
+          testContainer.className = 'pl-2 mt-1 space-y-1 border-l border-amber-500/25 ml-3';
+          testContacts.forEach(c => testContainer.appendChild(createContactRow(c)));
+          list.appendChild(testContainer);
+        }
+      }
+
+      lucide.createIcons();
+    }
+
+    function selectContact(id) {
+      state.activeContactId = id;
+      const c = state.contacts.find(x => x.id === id);
+      if (c) c.unread = 0;
+      if (window.innerWidth < 768) {
+        document.getElementById('sidebar').classList.add('-translate-x-full', 'absolute');
+      }
+      renderSidebar();
+      renderActiveChat();
+      saveState();
+    }
+
+    function renderActiveChat() {
+      const c = state.contacts.find(x => x.id === state.activeContactId) || state.contacts[0];
+      if (!c) return;
+      document.getElementById('active-avatar').textContent = c.avatar;
+      document.getElementById('active-avatar').className = `w-10 h-10 rounded-full ${c.color} flex items-center justify-center font-bold text-white`;
+      document.getElementById('active-status-dot').className = `absolute bottom-0 right-0 w-3 h-3 rounded-full ${statusDotClass(c.status)} ring-2 ring-slate-900`;
+      document.getElementById('active-name').textContent = c.name;
+      document.getElementById('active-test-badge').classList.toggle('hidden', !c.isTest);
+      document.getElementById('active-subtitle').textContent = c.subtitle;
+
+      const feed = document.getElementById('messages-container');
+      const incallFeed = document.getElementById('incall-messages');
+      feed.innerHTML = '';
+      incallFeed.innerHTML = '';
+
+      c.messages.forEach(m => {
+        const isMe = m.sender === 'me';
+        const bubbleHtml = `
+          <div class="flex ${isMe ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[80%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${isMe ? 'skype-gradient text-white rounded-br-sm' : 'bg-slate-800 text-slate-100 rounded-bl-sm'}">
+              ${m.attachment ? `<div class="mb-1.5 px-2.5 py-1.5 rounded-lg bg-black/20 text-xs flex items-center gap-1.5"><span>📎</span><span class="truncate">${m.attachment}</span></div>` : ''}
+              <p class="whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(m.text)}</p>
+              <div class="text-[10px] mt-1 opacity-75 text-right">${m.time} ${isMe ? '✓✓' : ''}</div>
+            </div>
+          </div>
+        `;
+        feed.insertAdjacentHTML('beforeend', bubbleHtml);
+        incallFeed.insertAdjacentHTML('beforeend', bubbleHtml);
+      });
+
+      feed.scrollTop = feed.scrollHeight;
+      incallFeed.scrollTop = incallFeed.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    function sendMessage(customText = null) {
+      const input = document.getElementById('message-input');
+      const text = (customText !== null ? customText : input.value).trim();
+      if (!text && !state.pendingAttachment) return;
+
+      const c = state.contacts.find(x => x.id === state.activeContactId);
+      if (!c) return;
+      const now = new Date();
+      const time = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      c.messages.push({
+        id: Date.now(),
+        sender: 'me',
+        text: text || 'Fichier envoyé',
+        attachment: state.pendingAttachment,
+        time
+      });
+
+      if (customText === null) input.value = '';
+      state.pendingAttachment = null;
+      document.getElementById('attachment-bar').classList.add('hidden');
+
+      renderActiveChat();
+      renderSidebar();
+      saveState();
+
+      sendSignal({ type: 'chat', contactId: c.id, text });
+
+      if (!state.ws && c.isTest) {
+        if (state.call.active) {
+          speakAsTestContact(c, text);
+        } else {
+          document.getElementById('typing-indicator').classList.remove('hidden');
+          setTimeout(() => {
+            document.getElementById('typing-indicator').classList.add('hidden');
+            receiveIncomingMessage(c.id, generateHumanReply(c, text));
+          }, 900);
+        }
+      }
+    }
+
+    function receiveIncomingMessage(contactId, text) {
+      const c = state.contacts.find(x => x.id === contactId) || state.contacts[0];
+      if (!c) return;
+      const time = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      c.messages.push({ id: Date.now(), sender: 'them', text, time });
+      if (c.id !== state.activeContactId) c.unread += 1;
+      if (state.call.active && !state.call.chatOpen) {
+        state.call.unreadInCall += 1;
+        document.getElementById('incall-unread-badge').classList.remove('hidden');
+      }
+      renderActiveChat();
+      renderSidebar();
+      saveState();
+    }
+
+    let sharedAudioCtx = null;
+    function getAudioCtx() {
+      if (!sharedAudioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) sharedAudioCtx = new AudioCtx();
+      }
+      if (sharedAudioCtx) {
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume().catch(() => {});
+        }
+        try {
+          const b = sharedAudioCtx.createBuffer(1, 1, 22050);
+          const src = sharedAudioCtx.createBufferSource();
+          src.buffer = b;
+          src.connect(sharedAudioCtx.destination);
+          src.start(0);
+        } catch (_) {}
+      }
+      return sharedAudioCtx;
+    }
+
+    function playVocalCadence(text, isMale, onDone) {
+      const ctx = getAudioCtx();
+      if (!ctx) { setTimeout(onDone, 1800); return; }
+      const run = () => {
+        const words = Math.max(5, Math.min(12, (text || '').split(/\s+/).length));
+        const baseFreq = isMale ? 135 : 220;
+        const now = ctx.currentTime;
+        let t = now + 0.03;
+
+        for (let i = 0; i < words; i++) {
+          const dur = 0.13 + (i % 3) * 0.04;
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+
+          osc1.type = 'sawtooth';
+          osc2.type = 'triangle';
+          const f = baseFreq + Math.sin(i * 1.4) * 24 + (i === words - 1 ? -18 : 0);
+          osc1.frequency.setValueAtTime(f, t);
+          osc2.frequency.setValueAtTime(f * 2, t);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(isMale ? 900 : 1400, t);
+
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.32, t + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+          osc1.connect(filter);
+          osc2.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc1.start(t);
+          osc2.start(t);
+          osc1.stop(t + dur + 0.02);
+          osc2.stop(t + dur + 0.02);
+          t += dur + 0.055;
+        }
+        setTimeout(onDone, Math.round((t - now) * 1000) + 150);
+      };
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(run).catch(() => run());
+      } else {
+        run();
+      }
+    }
+
+    function playCallTone() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, ctx.currentTime);
+        osc.frequency.setValueAtTime(554.37, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.46);
+      } catch (_) {}
+    }
+
+    // --- Human-like Voice Responder for Test Contacts ---
+    function generateHumanReply(contact, userText) {
+      const t = (userText || '').toLowerCase();
+      const firstName = (state.me.name || 'toi').split(' ')[0];
+      if (t.includes('bonjour') || t.includes('salut') || t.includes('allô') || t.includes('allo') || t.includes('coucou')) {
+        return `Salut ! Oui, je t'entends super bien. Comment ça va aujourd'hui ?`;
+      }
+      if (t.includes('entend') || t.includes('micro') || t.includes('son') || t.includes('audio')) {
+        return `Oui, ton micro est très clair ! De mon côté le son est parfait aussi. Tu m'entends bien ?`;
+      }
+      if (t.includes('écran') || t.includes('ecran') || t.includes('partage')) {
+        return `Vas-y, clique sur Partager en bas pour me montrer ton écran, avec ou sans l'audio !`;
+      }
+      if (t.includes('ça va') || t.includes('ca va') || t.includes('comment vas')) {
+        return `Ça va super bien merci ! Je suis prêt pour notre appel. De quoi voulais-tu qu'on parle ?`;
+      }
+      if (t.includes('merci') || t.includes('parfait') || t.includes('super') || t.includes('ok')) {
+        return `Avec plaisir ! Dis-moi si tu veux tester autre chose pendant l'appel.`;
+      }
+      if (t.includes('bye') || t.includes('au revoir') || t.includes('salut') || t.includes('à plus')) {
+        return `À tout à l'heure ! N'hésite pas à me rappeler quand tu veux.`;
+      }
+      const fallbacks = [
+        `Oui, je comprends tout à fait ce que tu veux dire. Tu veux qu'on regarde ça ensemble à l'écran ?`,
+        `D'accord, c'est une bonne idée ! En plus la qualité audio est vraiment fluide.`,
+        `Ah oui, carrément ! Et dis-moi, tu testes depuis ton PC ou depuis Android ?`,
+        `Bien noté ! Si tu veux, écris-moi aussi dans le bouton Conversation pendant qu'on parle.`
+      ];
+      const idx = state.call.replyIndex % fallbacks.length;
+      state.call.replyIndex += 1;
+      return fallbacks[idx];
+    }
+
+    function speakAsTestContact(contact, userText = '') {
+      if (!state.call.active || !contact || !contact.isTest || state.call.isSpeakingReply) return;
+      state.call.isSpeakingReply = true;
+      const reply = generateHumanReply(contact, userText);
+      const statusEl = document.getElementById('remote-call-status');
+      const badgeEl = document.getElementById('p2p-audio-badge');
+
+      statusEl.textContent = `${contact.name} réfléchit...`;
+      setTimeout(() => {
+        if (!state.call.active) { state.call.isSpeakingReply = false; return; }
+        statusEl.textContent = `🔊 ${contact.name} vous répond...`;
+        badgeEl.textContent = 'Voix distante active';
+        badgeEl.className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
+
+        // Also show what was heard & replied in the conversation
+        if (userText && userText.trim()) {
+          const time = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+          contact.messages.push({ id: Date.now(), sender: 'me', text: `🎙️ "${userText.trim()}"`, time });
+        }
+        receiveIncomingMessage(contact.id, reply);
+
+        // Animate remote meter while speaking
+        let animTimer = setInterval(() => {
+          if (!state.call.active || !state.call.isSpeakingReply) { clearInterval(animTimer); return; }
+          const lvl = 30 + Math.floor(Math.random() * 60);
+          document.getElementById('remote-mic-meter').style.width = lvl + '%';
+          document.getElementById('remote-mic-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
+        }, 120);
+
+        const finishSpeaking = () => {
+          clearInterval(animTimer);
+          state.call.isSpeakingReply = false;
+          if (state.call.active) {
+            document.getElementById('remote-mic-meter').style.width = '0%';
+            document.getElementById('remote-mic-dot').className = 'w-2 h-2 rounded-full bg-slate-400';
+            statusEl.textContent = '🎙️ À l\'écoute de votre micro...';
+          }
+        };
+
+        const isMale = contact.name.startsWith('Marc');
+        let started = false;
+        let fallbackTriggered = false;
+        const triggerFallback = () => {
+          if (fallbackTriggered || !state.call.active) return;
+          fallbackTriggered = true;
+          playVocalCadence(reply, isMale, finishSpeaking);
+        };
+
+        try {
+          const allVoices = ('speechSynthesis' in window) ? window.speechSynthesis.getVoices() : [];
+          const useNativeTTS = (isElectron || isAndroid) && 'speechSynthesis' in window && allVoices.length > 0;
+          if (useNativeTTS) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(reply);
+            utter.lang = 'fr-FR';
+            utter.volume = 1.0;
+            const frVoices = allVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('fr'));
+            if (frVoices.length > 0) {
+              const picked = frVoices.find(v => isMale ? /thomas|henri|paul|male/i.test(v.name) : /amélie|amelie|denise|julie|hortense|female/i.test(v.name));
+              utter.voice = picked || frVoices[0];
+            }
+            utter.pitch = isMale ? 0.92 : 1.08;
+            utter.rate = 1.02;
+            utter.onstart = () => { started = true; };
+            utter.onend = () => { if (!fallbackTriggered) finishSpeaking(); };
+            utter.onerror = () => triggerFallback();
+            window.speechSynthesis.speak(utter);
+            setTimeout(() => { if (!started && state.call.isSpeakingReply) triggerFallback(); }, 450);
+            setTimeout(() => { if (state.call.isSpeakingReply) finishSpeaking(); }, Math.max(4000, reply.length * 80));
+          } else {
+            triggerFallback();
+          }
+        } catch (_) {
+          triggerFallback();
+        }
+      }, 650);
+    }
+
+    function startTestVoiceListener(contact) {
+      if (!contact || !contact.isTest) return;
+      document.getElementById('remote-call-status').textContent = '🎙️ Parlez dans votre micro...';
+      // Initial human greeting 1.2s after answering
+      setTimeout(() => {
+        if (state.call.active && contact.isTest) {
+          speakAsTestContact(contact, 'salut');
+        }
+      }, 1100);
+
+      // Web Speech Recognition (transcribes real French voice if supported)
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRec) {
+        try {
+          const rec = new SpeechRec();
+          rec.lang = 'fr-FR';
+          rec.continuous = true;
+          rec.interimResults = false;
+          rec.onresult = (ev) => {
+            if (!state.call.active || !state.call.micOn || state.call.isSpeakingReply) return;
+            const last = ev.results[ev.results.length - 1];
+            if (last && last.isFinal) {
+              const transcript = last[0].transcript;
+              speakAsTestContact(contact, transcript);
+            }
+          };
+          rec.onerror = () => {};
+          rec.onend = () => {
+            if (state.call.active && state.call.recognition) {
+              try { rec.start(); } catch (_) {}
+            }
+          };
+          rec.start();
+          state.call.recognition = rec;
+        } catch (_) {}
+      }
+    }
+
+    // --- Live Microphone VU-Meter ---
+    function startMicMeters() {
+      cancelAnimationFrame(state.call.meterAnimId);
+      let localAnalyser = null;
+      let remoteAnalyser = null;
+      try {
+        const ctx = getAudioCtx();
+        if (ctx && state.call.localStream && state.call.localStream.getAudioTracks().length) {
+          const src = ctx.createMediaStreamSource(state.call.localStream);
+          localAnalyser = ctx.createAnalyser();
+          localAnalyser.fftSize = 256;
+          src.connect(localAnalyser);
+        }
+        if (ctx && state.call.remoteStream && state.call.remoteStream.getAudioTracks().length) {
+          const rSrc = ctx.createMediaStreamSource(state.call.remoteStream);
+          remoteAnalyser = ctx.createAnalyser();
+          remoteAnalyser.fftSize = 256;
+          rSrc.connect(remoteAnalyser);
+        }
+      } catch (_) {}
+
+      const timeArr = new Uint8Array(128);
+      const freqArr = new Uint8Array(128);
+      function tick() {
+        if (!state.call.active) return;
+        if (localAnalyser && state.call.micOn) {
+          localAnalyser.getByteTimeDomainData(timeArr);
+          let sumSq = 0;
+          for (let i = 0; i < timeArr.length; i++) {
+            const v = (timeArr[i] - 128) / 128;
+            sumSq += v * v;
+          }
+          const rms = Math.sqrt(sumSq / timeArr.length);
+          const lvl = Math.min(100, Math.round(rms * 420));
+          document.getElementById('local-mic-meter').style.width = lvl + '%';
+          const activeC = state.contacts.find(x => x.id === state.activeContactId);
+          if (activeC && activeC.isTest && rms > 0.015 && !state.call.isSpeakingReply && !state.call.vadCooldown) {
+            state.call.vadCooldown = true;
+            setTimeout(() => {
+              if (state.call.active && !state.call.isSpeakingReply) speakAsTestContact(activeC, '');
+              setTimeout(() => { state.call.vadCooldown = false; }, 2200);
+            }, 900);
+          }
+        } else {
+          document.getElementById('local-mic-meter').style.width = '0%';
+        }
+        if (remoteAnalyser) {
+          remoteAnalyser.getByteFrequencyData(freqArr);
+          const avg = freqArr.reduce((a, b) => a + b, 0) / freqArr.length;
+          const pct = Math.min(100, Math.round(avg * 1.4));
+          document.getElementById('remote-mic-meter').style.width = pct + '%';
+          document.getElementById('remote-mic-dot').className = pct > 8 ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-slate-400';
+        }
+        state.call.meterAnimId = requestAnimationFrame(tick);
+      }
+      tick();
+    }
+
+    // --- Calls: Audio & Video with 2-way Microphone ---
+    async function refreshMicDevices() {
+      const sel = document.getElementById('mic-device-select');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter(d => d.kind === 'audioinput');
+        const prev = sel.value;
+        sel.innerHTML = '';
+        if (mics.length === 0) {
+          sel.innerHTML = '<option value="">Aucun micro détecté</option>';
+          return;
+        }
+        mics.forEach((m, idx) => {
+          const opt = document.createElement('option');
+          opt.value = m.deviceId;
+          opt.textContent = m.label || `Microphone ${idx + 1}`;
+          sel.appendChild(opt);
+        });
+        if (prev && mics.some(m => m.deviceId === prev)) sel.value = prev;
+      } catch (_) {}
+    }
+
+    async function acquireCallMedia(wantVideo) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('API mediaDevices indisponible (HTTPS ou contexte sécurisé requis)');
+      }
+      const chosenMicId = document.getElementById('mic-device-select').value;
+      const audioConstraint = chosenMicId ? { deviceId: { exact: chosenMicId } } : true;
+
+      if (wantVideo) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: true });
+        } catch (_) {
+          // Fallback to audio-only if webcam is missing or busy
+          showToast('Caméra absente : passage en micro seul', 'warn');
+        }
+      }
+      return await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
+    }
+
+    async function startCall(type = 'video', incomingOffer = null) {
+      const c = state.contacts.find(x => x.id === state.activeContactId) || state.contacts[0];
+      state.call.active = true;
+      state.call.type = type;
+      state.call.micOn = true;
+      state.call.camOn = (type === 'video');
+      state.call.screenMode = 'none';
+      state.call.seconds = 0;
+
+      document.getElementById('call-title').textContent = `${type === 'video' ? 'Appel vidéo' : 'Appel audio'} avec ${c.name}`;
+      document.getElementById('remote-call-name').textContent = c.name;
+      document.getElementById('remote-label-name').textContent = c.name;
+      document.getElementById('remote-call-avatar').textContent = c.avatar;
+      document.getElementById('p2p-audio-badge').textContent = 'Micro prêt • En attente du correspondant';
+      document.getElementById('p2p-audio-badge').className = 'text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-medium';
+      document.getElementById('call-overlay').classList.remove('hidden');
+      document.getElementById('minimized-call-bar').classList.add('hidden');
+
+      playCallTone();
+      updateCallControlsUI();
+
+      try {
+        const stream = await acquireCallMedia(type === 'video');
+        state.call.localStream = stream;
+        await refreshMicDevices();
+        const localVid = document.getElementById('local-video');
+        if (type === 'video' && stream.getVideoTracks().length > 0) {
+          localVid.srcObject = stream;
+          localVid.classList.remove('hidden');
+          document.getElementById('local-avatar-card').classList.add('hidden');
+        } else if (type === 'video') {
+          startSimulatedLocalCanvas();
+        }
+        showToast('Microphone détecté et activé', 'success');
+      } catch (err) {
+        const reason = err.name === 'NotAllowedError'
+          ? 'Micro bloqué par le navigateur/aperçu : autorisez le micro ou ouvrez le fichier HTML hors aperçu'
+          : (err.name === 'NotFoundError' ? 'Aucun microphone matériel détecté' : (err.message || 'Micro inaccessible'));
+        document.getElementById('local-mic-badge').textContent = '✕ Micro bloqué';
+        document.getElementById('local-mic-badge').className = 'text-amber-400';
+        showToast(reason, 'warn');
+        if (type === 'video') startSimulatedLocalCanvas();
+      }
+
+      startMicMeters();
+      if (c.isTest && !incomingOffer) {
+        startTestVoiceListener(c);
+      }
+
+      // WebRTC Signaling (2-way audio & video)
+      try {
+        const pc = ensurePeerConnection(true);
+        if (incomingOffer) {
+          await pc.setRemoteDescription(new RTCSessionDescription(incomingOffer.sdp));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          sendSignal({ type: 'rtc-answer', sdp: answer });
+          document.getElementById('p2p-audio-badge').textContent = 'Micro distant connecté';
+          document.getElementById('p2p-audio-badge').className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
+        } else {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          sendSignal({ type: 'rtc-offer', sdp: offer, callType: type });
+        }
+      } catch (_) {}
+
+      clearInterval(state.call.timerId);
+      state.call.timerId = setInterval(() => {
+        state.call.seconds += 1;
+        const mm = String(Math.floor(state.call.seconds / 60)).padStart(2, '0');
+        const ss = String(state.call.seconds % 60).padStart(2, '0');
+        document.getElementById('call-timer').textContent = `En ligne • ${mm}:${ss}`;
+        document.getElementById('minimized-call-text').textContent = `Appel avec ${c.name} — ${mm}:${ss}`;
+      }, 1000);
+
+      state.callHistory.unshift({
+        id: 'h' + Date.now(),
+        contactId: c.id,
+        type,
+        duration: 'En cours',
+        time: 'À l\'instant'
+      });
+    }
+
+    function startSimulatedLocalCanvas() {
+      const canvas = document.getElementById('local-sim-canvas');
+      canvas.classList.remove('hidden');
+      document.getElementById('local-avatar-card').classList.add('hidden');
+      const ctx = canvas.getContext('2d');
+      let t = 0;
+      function draw() {
+        if (!state.call.active || !state.call.camOn) return;
+        canvas.width = 480; canvas.height = 270;
+        const grad = ctx.createLinearGradient(0, 0, 480, 270);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(1, '#0369a1');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 480, 270);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath();
+        ctx.arc(240 + Math.sin(t) * 25, 135 + Math.cos(t) * 15, 52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Caméra simulée (Moi)', 240, 235);
+        t += 0.04;
+        state.call.simAnimId = requestAnimationFrame(draw);
+      }
+      draw();
+    }
+
+    function toggleMic() {
+      state.call.micOn = !state.call.micOn;
+      if (state.call.localStream) {
+        state.call.localStream.getAudioTracks().forEach(t => t.enabled = state.call.micOn);
+      }
+      updateCallControlsUI();
+      showToast(state.call.micOn ? 'Micro activé' : 'Micro coupé');
+    }
+
+    function toggleMicEcho() {
+      state.call.echoOn = !state.call.echoOn;
+      const audioEl = document.getElementById('remote-audio');
+      if (state.call.echoOn && state.call.localStream) {
+        audioEl.srcObject = state.call.localStream;
+        audioEl.muted = false;
+        audioEl.play().catch(() => {});
+        showToast('Écho micro activé : vous entendez votre voix', 'info');
+      } else {
+        audioEl.srcObject = state.call.remoteStream || null;
+        showToast('Écho micro désactivé');
+      }
+      updateCallControlsUI();
+    }
+
+    async function toggleCam() {
+      state.call.camOn = !state.call.camOn;
+      const localVid = document.getElementById('local-video');
+      const simCanvas = document.getElementById('local-sim-canvas');
+      const avatarCard = document.getElementById('local-avatar-card');
+
+      if (state.call.camOn) {
+        if (state.call.localStream && state.call.localStream.getVideoTracks().length > 0) {
+          state.call.localStream.getVideoTracks().forEach(t => t.enabled = true);
+          localVid.classList.remove('hidden');
+          avatarCard.classList.add('hidden');
+        } else {
+          try {
+            const s = await navigator.mediaDevices.getUserMedia({ video: true });
+            localVid.srcObject = s;
+            localVid.classList.remove('hidden');
+            avatarCard.classList.add('hidden');
+            if (state.pc) s.getVideoTracks().forEach(t => state.pc.addTrack(t, s));
+          } catch (_) {
+            startSimulatedLocalCanvas();
+          }
+        }
+      } else {
+        if (state.call.localStream) {
+          state.call.localStream.getVideoTracks().forEach(t => t.enabled = false);
+        }
+        cancelAnimationFrame(state.call.simAnimId);
+        localVid.classList.add('hidden');
+        simCanvas.classList.add('hidden');
+        avatarCard.classList.remove('hidden');
+      }
+      updateCallControlsUI();
+    }
+
+    async function startScreenShare(withAudio) {
+      document.getElementById('screen-share-popover').classList.add('hidden');
+      stopScreenShare(false);
+
+      const stage = document.getElementById('screen-share-stage');
+      const screenVid = document.getElementById('screen-video');
+      const simCanvas = document.getElementById('screen-sim-canvas');
+      const label = document.getElementById('screen-share-label');
+      const audioMeter = document.getElementById('screen-audio-meter');
+
+      state.call.screenMode = withAudio ? 'screen-audio' : 'screen-only';
+      label.textContent = withAudio ? 'Partage d\'écran et l\'audio' : 'Partage d\'écran seulement';
+      audioMeter.classList.toggle('hidden', !withAudio);
+
+      try {
+        if (window.electronAPI && window.electronAPI.getScreenSources) {
+          const sources = await window.electronAPI.getScreenSources();
+          if (sources && sources.length > 0) {
+            const constraints = {
+              audio: withAudio ? { mandatory: { chromeMediaSource: 'desktop' } } : false,
+              video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: sources[0].id } }
+            };
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            attachScreenStream(stream, withAudio);
+            return;
+          }
+        }
+
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'always' },
+          audio: withAudio
+        });
+        attachScreenStream(stream, withAudio);
+      } catch (err) {
+        stage.classList.remove('hidden');
+        screenVid.classList.add('hidden');
+        simCanvas.classList.remove('hidden');
+        drawSimulatedScreen(simCanvas, withAudio);
+        document.getElementById('share-mode-badge').classList.remove('hidden');
+        document.getElementById('share-mode-badge').textContent = withAudio ? 'Écran + Audio (Démo)' : 'Écran seul (Démo)';
+        document.getElementById('btn-stop-screen').classList.remove('hidden');
+        showToast('Partage d\'écran simulé (autorisation navigateur requise hors aperçu)', 'warn');
+      }
+    }
+
+    function attachScreenStream(stream, withAudio) {
+      state.call.screenStream = stream;
+      const stage = document.getElementById('screen-share-stage');
+      const screenVid = document.getElementById('screen-video');
+      const simCanvas = document.getElementById('screen-sim-canvas');
+
+      simCanvas.classList.add('hidden');
+      screenVid.srcObject = stream;
+      screenVid.classList.remove('hidden');
+      stage.classList.remove('hidden');
+
+      if (state.pc) {
+        stream.getTracks().forEach(t => state.pc.addTrack(t, stream));
+      }
+
+      const hasAudioTrack = stream.getAudioTracks().length > 0;
+      document.getElementById('share-mode-badge').classList.remove('hidden');
+      document.getElementById('share-mode-badge').textContent = withAudio
+        ? (hasAudioTrack ? 'Partage écran + audio actif' : 'Partage écran (audio non partagé)')
+        : 'Partage d\'écran seulement';
+      document.getElementById('btn-stop-screen').classList.remove('hidden');
+
+      stream.getVideoTracks()[0].onended = () => stopScreenShare(true);
+      showToast(withAudio ? 'Partage d\'écran et audio démarré' : 'Partage d\'écran seul démarré', 'success');
+    }
+
+    function drawSimulatedScreen(canvas, withAudio) {
+      const ctx = canvas.getContext('2d');
+      let frame = 0;
+      function loop() {
+        if (state.call.screenMode === 'none' || !state.call.active) return;
+        canvas.width = 960; canvas.height = 540;
+        ctx.fillStyle = '#0b1120';
+        ctx.fillRect(0, 0, 960, 540);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(40, 40, 880, 460);
+        ctx.fillStyle = '#00AFF0';
+        ctx.fillRect(40, 40, 880, 44);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 18px Inter, sans-serif';
+        ctx.fillText(withAudio ? 'Partage d\'écran + Audio système' : 'Partage d\'écran seulement', 60, 68);
+        if (withAudio) {
+          for (let i = 0; i < 16; i++) {
+            const h = 20 + Math.abs(Math.sin(frame * 0.1 + i * 0.5)) * 90;
+            ctx.fillStyle = '#10b981';
+            ctx.fillRect(100 + i * 48, 380 - h, 28, h);
+          }
+        } else {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '16px Inter, sans-serif';
+          ctx.fillText('Flux vidéo de l\'écran partagé (audio système désactivé)', 100, 260);
+        }
+        frame++;
+        requestAnimationFrame(loop);
+      }
+      loop();
+    }
+
+    function stopScreenShare(notify = true) {
+      if (state.call.screenStream) {
+        state.call.screenStream.getTracks().forEach(t => t.stop());
+        state.call.screenStream = null;
+      }
+      state.call.screenMode = 'none';
+      document.getElementById('screen-share-stage').classList.add('hidden');
+      document.getElementById('share-mode-badge').classList.add('hidden');
+      document.getElementById('btn-stop-screen').classList.add('hidden');
+      if (notify) showToast('Partage d\'écran arrêté');
+    }
+
+    function updateCallControlsUI() {
+      const micBtn = document.getElementById('btn-toggle-mic');
+      const camBtn = document.getElementById('btn-toggle-cam');
+      const chatBtn = document.getElementById('btn-incall-chat');
+      const echoBtn = document.getElementById('btn-mic-echo');
+      const micBadge = document.getElementById('local-mic-badge');
+
+      micBtn.className = `call-ctrl flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition min-w-[64px] ${state.call.micOn ? 'bg-slate-800 hover:bg-slate-700 text-white' : 'bg-rose-600/90 text-white'}`;
+      micBadge.textContent = state.call.micOn ? '● Micro actif' : '✕ Micro coupé';
+      micBadge.className = state.call.micOn ? 'text-emerald-400' : 'text-rose-400';
+
+      camBtn.className = `call-ctrl flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition min-w-[64px] ${state.call.camOn ? 'bg-sky-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-white'}`;
+      chatBtn.className = `call-ctrl relative flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition min-w-[78px] ${state.call.chatOpen ? 'bg-sky-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-white'}`;
+      echoBtn.className = `call-ctrl flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition min-w-[78px] ${state.call.echoOn ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-white'}`;
+    }
+
+    function endCall(notifyPeer = true) {
+      if (notifyPeer) sendSignal({ type: 'rtc-hangup' });
+      stopScreenShare(false);
+      if (state.call.localStream) {
+        state.call.localStream.getTracks().forEach(t => t.stop());
+        state.call.localStream = null;
+      }
+      if (state.pc) {
+        state.pc.close();
+        state.pc = null;
+      }
+      state.call.remoteStream = null;
+      document.getElementById('remote-audio').srcObject = null;
+      if (state.call.recognition) {
+        try { state.call.recognition.onend = null; state.call.recognition.stop(); } catch (_) {}
+        state.call.recognition = null;
+      }
+      try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
+      state.call.isSpeakingReply = false;
+      cancelAnimationFrame(state.call.simAnimId);
+      cancelAnimationFrame(state.call.meterAnimId);
+      clearInterval(state.call.timerId);
+
+      const mm = String(Math.floor(state.call.seconds / 60)).padStart(2, '0');
+      const ss = String(state.call.seconds % 60).padStart(2, '0');
+      if (state.callHistory[0] && state.callHistory[0].duration === 'En cours') {
+        state.callHistory[0].duration = `${mm}:${ss}`;
+      }
+
+      state.call.active = false;
+      state.call.chatOpen = false;
+      state.call.echoOn = false;
+      document.getElementById('call-overlay').classList.add('hidden');
+      document.getElementById('minimized-call-bar').classList.add('hidden');
+      document.getElementById('incall-chat-drawer').classList.add('hidden');
+      document.getElementById('local-video').classList.add('hidden');
+      document.getElementById('remote-video').classList.add('hidden');
+      document.getElementById('remote-avatar-card').classList.remove('hidden');
+      document.getElementById('local-sim-canvas').classList.add('hidden');
+      document.getElementById('local-avatar-card').classList.remove('hidden');
+      renderSidebar();
+      showToast(`Appel terminé (${mm}:${ss})`);
+    }
+
+    function ensurePeerConnection(reset = false) {
+      if (reset && state.pc) {
+        state.pc.close();
+        state.pc = null;
+      }
+      if (state.pc) return state.pc;
+      const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) sendSignal({ type: 'rtc-ice', candidate: ev.candidate });
+      };
+
+      pc.ontrack = (ev) => {
+        const stream = ev.streams[0];
+        state.call.remoteStream = stream;
+
+        // Play remote microphone audio!
+        const remoteAudio = document.getElementById('remote-audio');
+        remoteAudio.srcObject = stream;
+        remoteAudio.muted = false;
+        remoteAudio.play().catch(() => {});
+
+        if (stream.getVideoTracks().length > 0) {
+          const remoteVid = document.getElementById('remote-video');
+          remoteVid.srcObject = stream;
+          remoteVid.classList.remove('hidden');
+          document.getElementById('remote-avatar-card').classList.add('hidden');
+        }
+        document.getElementById('p2p-audio-badge').textContent = 'Micro distant connecté';
+        document.getElementById('p2p-audio-badge').className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
+        startMicMeters();
+      };
+
+      if (state.call.localStream) {
+        state.call.localStream.getTracks().forEach(t => pc.addTrack(t, state.call.localStream));
+      }
+      state.pc = pc;
+      return pc;
+    }
+
+    // --- Event Listeners ---
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderSidebar();
+    });
+
+    ['chats', 'calls', 'contacts'].forEach(tab => {
+      document.getElementById(`tab-${tab}`).addEventListener('click', () => {
+        state.activeTab = tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn py-1.5 rounded-lg font-medium text-slate-400 hover:bg-slate-800 flex items-center justify-center gap-1.5';
+        });
+        document.getElementById(`tab-${tab}`).className = 'tab-btn py-1.5 rounded-lg font-medium bg-sky-500/20 text-sky-300 flex items-center justify-center gap-1.5';
+        renderSidebar();
+      });
+    });
+
+    document.getElementById('my-status-select').addEventListener('change', (e) => {
+      state.me.status = e.target.value;
+      document.getElementById('my-status-dot').className = `absolute bottom-0 right-0 w-3 h-3 rounded-full ${statusDotClass(state.me.status)} ring-2 ring-slate-900`;
+      saveState();
+    });
+
+    document.getElementById('btn-back-mobile').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.remove('-translate-x-full', 'absolute');
+    });
+
+    document.getElementById('btn-send').addEventListener('click', () => sendMessage());
+    document.getElementById('message-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    document.getElementById('btn-emoji').addEventListener('click', () => {
+      document.getElementById('emoji-popover').classList.toggle('hidden');
+    });
+    document.querySelectorAll('.emoji-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = document.getElementById('message-input');
+        inp.value += btn.textContent;
+        document.getElementById('emoji-popover').classList.add('hidden');
+        inp.focus();
+      });
+    });
+
+    document.getElementById('file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      state.pendingAttachment = file.name;
+      document.getElementById('attachment-name').textContent = file.name;
+      document.getElementById('attachment-bar').classList.remove('hidden');
+    });
+    document.getElementById('btn-clear-attachment').addEventListener('click', () => {
+      state.pendingAttachment = null;
+      document.getElementById('attachment-bar').classList.add('hidden');
+    });
+
+    document.getElementById('btn-audio-call').addEventListener('click', () => startCall('audio'));
+    document.getElementById('btn-video-call').addEventListener('click', () => startCall('video'));
+    document.getElementById('btn-meet-now').addEventListener('click', () => startCall('video'));
+
+    document.getElementById('btn-toggle-mic').addEventListener('click', toggleMic);
+    document.getElementById('btn-toggle-cam').addEventListener('click', toggleCam);
+    document.getElementById('btn-mic-echo').addEventListener('click', toggleMicEcho);
+    document.getElementById('mic-device-select').addEventListener('change', async () => {
+      if (!state.call.active) return;
+      try {
+        const newStream = await acquireCallMedia(false);
+        const newTrack = newStream.getAudioTracks()[0];
+        if (state.call.localStream) {
+          state.call.localStream.getAudioTracks().forEach(t => { t.stop(); state.call.localStream.removeTrack(t); });
+          state.call.localStream.addTrack(newTrack);
+        } else {
+          state.call.localStream = newStream;
+        }
+        if (state.pc) {
+          const sender = state.pc.getSenders().find(sd => sd.track && sd.track.kind === 'audio');
+          if (sender) sender.replaceTrack(newTrack);
+        }
+        startMicMeters();
+        showToast('Microphone changé', 'success');
+      } catch (_) {
+        showToast('Impossible de changer de microphone', 'error');
+      }
+    });
+    document.getElementById('btn-test-reply').addEventListener('click', () => {
+      getAudioCtx();
+      const c = state.contacts.find(x => x.id === state.activeContactId);
+      if (c && c.isTest) speakAsTestContact(c, 'bonjour');
+    });
+    document.getElementById('btn-end-call').addEventListener('click', () => endCall(true));
+    document.getElementById('btn-end-minimized').addEventListener('click', () => endCall(true));
+
+    document.getElementById('btn-accept-incoming').addEventListener('click', () => {
+      document.getElementById('modal-incoming-call').classList.add('hidden');
+      const offer = state.pendingIncomingOffer;
+      state.pendingIncomingOffer = null;
+      if (offer) startCall(offer.callType || 'audio', offer);
+    });
+    document.getElementById('btn-reject-incoming').addEventListener('click', () => {
+      document.getElementById('modal-incoming-call').classList.add('hidden');
+      state.pendingIncomingOffer = null;
+      sendSignal({ type: 'rtc-hangup' });
+    });
+
+    document.getElementById('btn-minimize-call').addEventListener('click', () => {
+      document.getElementById('call-overlay').classList.add('hidden');
+      document.getElementById('minimized-call-bar').classList.remove('hidden');
+    });
+    document.getElementById('btn-restore-call').addEventListener('click', () => {
+      document.getElementById('minimized-call-bar').classList.add('hidden');
+      document.getElementById('call-overlay').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-screen-menu').addEventListener('click', () => {
+      document.getElementById('screen-share-popover').classList.toggle('hidden');
+    });
+    document.getElementById('btn-share-screen-only').addEventListener('click', () => startScreenShare(false));
+    document.getElementById('btn-share-screen-audio').addEventListener('click', () => startScreenShare(true));
+    document.getElementById('btn-stop-screen').addEventListener('click', () => {
+      document.getElementById('screen-share-popover').classList.add('hidden');
+      stopScreenShare(true);
+    });
+
+    document.getElementById('btn-incall-chat').addEventListener('click', () => {
+      state.call.chatOpen = !state.call.chatOpen;
+      state.call.unreadInCall = 0;
+      document.getElementById('incall-unread-badge').classList.add('hidden');
+      document.getElementById('incall-chat-drawer').classList.toggle('hidden', !state.call.chatOpen);
+      updateCallControlsUI();
+    });
+    document.getElementById('btn-close-incall-chat').addEventListener('click', () => {
+      state.call.chatOpen = false;
+      document.getElementById('incall-chat-drawer').classList.add('hidden');
+      updateCallControlsUI();
+    });
+    document.getElementById('btn-incall-send').addEventListener('click', () => {
+      const inp = document.getElementById('incall-msg-input');
+      if (inp.value.trim()) {
+        sendMessage(inp.value);
+        inp.value = '';
+      }
+    });
+    document.getElementById('incall-msg-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btn-incall-send').click();
+      }
+    });
+
+    document.querySelectorAll('.modal-close').forEach(btn => {
+      btn.addEventListener('click', () => {
+        btn.closest('.fixed').classList.add('hidden');
+      });
+    });
+    document.getElementById('btn-new-group').addEventListener('click', () => {
+      document.getElementById('modal-new-contact').classList.remove('hidden');
+    });
+    document.getElementById('btn-save-contact').addEventListener('click', () => {
+      const name = document.getElementById('new-contact-name').value.trim();
+      const handle = document.getElementById('new-contact-handle').value.trim() || `live:${name.toLowerCase().replace(/\s+/g, '.')}`;
+      const isTest = document.getElementById('new-contact-is-test').checked;
+      if (!name) return showToast('Entrez un nom de contact', 'warn');
+      const newContact = {
+        id: 'c' + Date.now(),
+        name,
+        handle,
+        status: 'online',
+        avatar: name[0].toUpperCase(),
+        color: 'bg-sky-600',
+        subtitle: isTest ? 'Compte Test' : 'En ligne',
+        unread: 0,
+        isTest,
+        messages: []
+      };
+      state.contacts.unshift(newContact);
+      document.getElementById('new-contact-name').value = '';
+      document.getElementById('new-contact-handle').value = '';
+      document.getElementById('new-contact-is-test').checked = false;
+      document.getElementById('modal-new-contact').classList.add('hidden');
+      selectContact(newContact.id);
+      showToast(`${name} ajouté aux contacts`, 'success');
+    });
+
+    document.getElementById('btn-settings').addEventListener('click', () => {
+      document.getElementById('setting-username').value = state.me.name;
+      document.getElementById('modal-settings').classList.remove('hidden');
+    });
+    document.getElementById('btn-save-settings').addEventListener('click', () => {
+      const name = document.getElementById('setting-username').value.trim();
+      if (name) {
+        state.me.name = name;
+        document.getElementById('my-name-label').textContent = name;
+        document.getElementById('my-avatar').textContent = name[0].toUpperCase();
+        saveState();
+      }
+      document.getElementById('modal-settings').classList.add('hidden');
+      showToast('Paramètres enregistrés', 'success');
+    });
+
+    document.getElementById('btn-connect-ws').addEventListener('click', () => {
+      const url = document.getElementById('setting-ws-url').value.trim();
+      if (!url.startsWith('wss://')) {
+        return showToast('Utilisez une URL sécurisée wss://...', 'warn');
+      }
+      try {
+        const ws = new WebSocket(url);
+        ws.onopen = () => {
+          state.ws = ws;
+          ws.send(JSON.stringify({ type: 'register', handle: state.me.name }));
+          document.getElementById('ws-status-text').textContent = 'Connecté au serveur : ' + url;
+          showToast('Serveur de signalisation connecté', 'success');
+        };
+        ws.onerror = () => showToast('Impossible de joindre le serveur WebSocket', 'error');
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            handleSignalingMessage(msg);
+          } catch (_) {}
+        };
+      } catch (_) {
+        showToast('URL WebSocket invalide', 'error');
+      }
+    });
+
+    document.getElementById('btn-p2p-link').addEventListener('click', () => {
+      document.getElementById('modal-p2p').classList.remove('hidden');
+    });
+    document.getElementById('btn-p2p-offer').addEventListener('click', async () => {
+      try {
+        const pc = ensurePeerConnection();
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        document.getElementById('p2p-sdp-box').value = JSON.stringify(offer);
+        showToast('Offre WebRTC générée', 'success');
+      } catch (e) { showToast('Erreur WebRTC : ' + e.message, 'error'); }
+    });
+    document.getElementById('btn-p2p-answer').addEventListener('click', async () => {
+      try {
+        if (!state.call.localStream && navigator.mediaDevices) {
+          state.call.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        }
+        const pc = ensurePeerConnection();
+        const offer = JSON.parse(document.getElementById('p2p-sdp-box').value);
+        await pc.setRemoteDescription(offer);
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        document.getElementById('p2p-sdp-box').value = JSON.stringify(ans);
+        showToast('Réponse générée — copiez-la sur l\'appareil A', 'success');
+      } catch (e) { showToast('Offre invalide', 'error'); }
+    });
+    document.getElementById('btn-p2p-apply').addEventListener('click', async () => {
+      try {
+        const ans = JSON.parse(document.getElementById('p2p-sdp-box').value);
+        await state.pc.setRemoteDescription(ans);
+        showToast('Connexion P2P établie — parlez dans votre micro !', 'success');
+      } catch (e) { showToast('Réponse invalide', 'error'); }
+    });
+    document.getElementById('btn-p2p-copy').addEventListener('click', () => {
+      const box = document.getElementById('p2p-sdp-box');
+      box.select();
+      try { navigator.clipboard.writeText(box.value); } catch (_) { document.execCommand('copy'); }
+      showToast('Copié dans le presse-papiers', 'success');
+    });
+
+    document.getElementById('my-name-label').textContent = state.me.name;
+    document.getElementById('my-avatar').textContent = state.me.name[0].toUpperCase();
+    renderSidebar();
+    renderActiveChat();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
