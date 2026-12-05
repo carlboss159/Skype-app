@@ -1,0 +1,31 @@
+{
+  "name": "skylink-skype-clone",
+  "version": "1.0.0",
+  "description": "Application de messagerie, appels audio/vidéo et partage d'écran (PC Electron + Android Capacitor)",
+  "main": "electron/main.js",
+  "scripts": {
+    "start:electron": "electron .",
+    "start:server": "node server/signaling-server.js",
+    "build:pc": "electron-builder",
+    "android:sync": "npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "electron": "^32.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.skylink.app",
+    "productName": "SkyLink",
+    "files": ["electron/**/*", "www/**/*"],
+    "win": { "target": "nsis" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  }
+}

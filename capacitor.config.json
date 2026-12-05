@@ -1,0 +1,11 @@
+{
+  "appId": "com.skylink.app",
+  "appName": "SkyLink",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
