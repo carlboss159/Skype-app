@@ -26,10 +26,15 @@ jobs:
 
       - name: Ensure www/index.html exists
         run: |
+          ls -la
           mkdir -p www
-          if [ -f "index.html" ] && [ ! -f "www/index.html" ]; then
-            mv index.html www/index.html
+          if [ ! -f "www/index.html" ]; then
+            FOUND=$(find . -maxdepth 4 -type f \( -name "index.html" -o -name "skype_clone.html" -o -name "*.html" \) | head -n 1)
+            if [ -n "$FOUND" ]; then
+              cp "$FOUND" www/index.html
+            fi
           fi
+          ls -la www/
 
       - name: Install dependencies
         run: npm install
