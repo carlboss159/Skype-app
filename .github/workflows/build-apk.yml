@@ -1,41 +1,65 @@
 name: Build Android APK (SkyLink)
+
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - uses: actions/setup-java@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-      - run: npm install
-      - run: |
+
+      - name: Ensure www/index.html exists
+        run: |
+          mkdir -p www
+          if [ -f "index.html" ] && [ ! -f "www/index.html" ]; then
+            mv index.html www/index.html
+          fi
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
-      - run: |
+
+      - name: Add mic and camera permissions
+        run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           for PERM in "android.permission.CAMERA" "android.permission.RECORD_AUDIO" "android.permission.MODIFY_AUDIO_SETTINGS" "android.permission.FOREGROUND_SERVICE"; do
             if ! grep -q "$PERM" "$MANIFEST"; then
               sed -i "s|<application|<uses-permission android:name=\"$PERM\" />\n    <application|" "$MANIFEST"
             fi
           done
-                - name: Vérifier le dossier www
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Build Debug APK
         run: |
-          mkdir -p www
-          if [ -f "index.html" ] && [ ! -f "www/index.html" ]; then
-            mv index.html www/index.html
-          fi
-      - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
         with:
           name: SkyLink-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
